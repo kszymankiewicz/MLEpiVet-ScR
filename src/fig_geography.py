@@ -26,7 +26,7 @@ from src.plot_style import (
 )
 
 NATURAL_EARTH_URL = ('https://naciscdn.org/naturalearth/50m/cultural/'
-                     'ne_50m_admin_0_countries.zip')
+                     'ne_50m_admin_0_map_units.zip')
 EXCLUDED_CONTINENTS = {'Antarctica', 'Seven seas (open ocean)'}
 MAP_CRS = 'ESRI:54030'  # Robinson
 MIN_PUBLICATIONS_BAR = 2
@@ -41,35 +41,64 @@ CONTINENT_COLORS = {
 }
 
 def load_world() -> gpd.GeoDataFrame:
-    world = gpd.read_file(NATURAL_EARTH_URL)
-    return world[~world['CONTINENT'].isin(EXCLUDED_CONTINENTS)].reset_index(drop=True)
+    """One row per country and continent (Natural Earth map units).
+
+    The map-unit layer keeps overseas departments apart from their mainland:
+    French Guiana, for instance, is a unit of France with CONTINENT
+    'South America'. Drawing France as a single country polygon would paint
+    French Guiana with Europe's publication count. Units of the same country on
+    the same continent are merged back together so that no internal borders
+    (England/Scotland, the Belgian regions) are drawn.
+    """
+    units = gpd.read_file(NATURAL_EARTH_URL)
+    units = units[~units['CONTINENT'].isin(EXCLUDED_CONTINENTS)]
+    world = units.dissolve(by=['ADMIN', 'CONTINENT'], as_index=False)
+    return world[['ADMIN', 'CONTINENT', 'geometry']].reset_index(drop=True)
 
 
 def _ne_name(country: str) -> str:
     return COUNTRY_TO_NATURAL_EARTH.get(country, country)
 
 
+def mainland_continents(world: gpd.GeoDataFrame) -> pd.Series:
+    """ADMIN -> continent of the country's largest unit, i.e. of its mainland."""
+    areas = world.assign(area=world.geometry.to_crs(MAP_CRS).area).sort_values(
+        'area', ascending=False)
+    return areas.drop_duplicates('ADMIN').set_index('ADMIN')['CONTINENT']
+
+
 def coverage_counts(df: pd.DataFrame, world: gpd.GeoDataFrame) -> pd.Series:
-    """Publications per Natural Earth country, continents expanded, 'Global' skipped."""
-    continent_of = dict(zip(world['ADMIN'], world['CONTINENT']))
-    unknown = sorted({_ne_name(c) for c in df['country_list'].explode().dropna()} - set(continent_of))
+    """Publications per map unit, continents expanded, 'Global' skipped.
+
+    A named country fills only its mainland continent, so a study of France
+    does not colour French Guiana; overseas units are filled only by a study of
+    the continent they actually lie on.
+    """
+    mainland = mainland_continents(world)
+    unknown = sorted({_ne_name(c) for c in df['country_list'].explode().dropna()} - set(mainland.index))
     if unknown:
         raise ValueError(f'Countries not found in Natural Earth: {unknown}')
 
-    counts = pd.Series(0, index=world['ADMIN'])
+    home = world[world['CONTINENT'] == world['ADMIN'].map(mainland)]
+    units_of_country = {a: list(rows) for a, rows in home.groupby('ADMIN').groups.items()}
+    units_of_continent = {c: list(rows) for c, rows in world.groupby('CONTINENT').groups.items()}
+
+    counts = pd.Series(0, index=world.index)
     for countries, regions in zip(df['country_list'], df['region_list']):
-        scope = {_ne_name(c) for c in countries}
+        scope = set()
+        for country in countries:
+            scope |= set(units_of_country[_ne_name(country)])
         for region in regions:
             continent = REGION_CONTINENTS[region]
             if continent is None:  # 'Global' - reported in a note instead
                 continue
-            scope |= {a for a, cont in continent_of.items() if continent in (None, cont)}
+            scope |= set(units_of_continent[continent])
         counts[list(scope)] += 1
     return counts
 
 
 def figure_s1_countries_bar(df: pd.DataFrame, world: gpd.GeoDataFrame, output_dir: Path) -> None:
-    continent_of = dict(zip(world['ADMIN'], world['CONTINENT']))
+    continent_of = mainland_continents(world)
     counts = df['country_list'].explode().dropna().value_counts()
     min_n = MIN_PUBLICATIONS_BAR if (counts >= MIN_PUBLICATIONS_BAR).any() else 1
     shown = counts[counts >= min_n]
@@ -175,7 +204,7 @@ def _draw_layers(ax, world, bubbles, show_bubble, label_min=3) -> None:
 def _draw_map(ax, df: pd.DataFrame, world: gpd.GeoDataFrame) -> None:
     counts = coverage_counts(df, world)
     vmax = int(counts.max())
-    world = world.assign(coverage=world['ADMIN'].map(counts))
+    world = world.assign(coverage=counts)
     world['fill'] = [COVERAGE_CLASS_COLORS[_coverage_class(v)] for v in world['coverage']]
     world = world.to_crs(MAP_CRS)
 
@@ -240,10 +269,11 @@ def _draw_map(ax, df: pd.DataFrame, world: gpd.GeoDataFrame) -> None:
             transform=ax.transAxes, ha='center', va='top', fontsize=6.5, style='italic',
             color='#555555')
 
+    per_country = counts.groupby(world['ADMIN']).max()
     print(f'  Map: global-scope studies not mapped: {n_global}')
     print('  Highest coverage: ' + ', '.join(
-        f'{c} {n}' for c, n in counts.sort_values(ascending=False).head(8).items()))
-    print(f'  Countries with no coverage: {(counts == 0).sum()} of {len(counts)}')
+        f'{c} {n}' for c, n in per_country.sort_values(ascending=False).head(8).items()))
+    print(f'  Countries with no coverage: {(per_country == 0).sum()} of {len(per_country)}')
 
 
 def _draw_disease_bars(ax, df: pd.DataFrame) -> None:
