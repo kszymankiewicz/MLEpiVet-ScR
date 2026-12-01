@@ -20,7 +20,8 @@ CATEGORY_FIXES = {
 
 # Category order used in every figure (most frequent first) and the
 # categories that share the grey "Other" colour because they occur in
-# only one or two publications.
+# fewer than five publications (Bayesian Network 4, Time Series 2,
+# Domain Adaptation 1; the smallest named category, kNN, has 8).
 CATEGORY_ORDER = [
     'Tree Ensemble', 'Linear Model', 'SVM', 'Neural Network', 'Single Tree',
     'Deep Learning', 'Unsupervised', 'Presence-only SDM', 'kNN', 'Naive Bayes',

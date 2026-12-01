@@ -1,8 +1,8 @@
 """
 Figure 1: publications per year, stacked by algorithm category (F1).
 
-Review articles are excluded. Stacked segments count category uses (a
-publication with three categories adds to three segments), so bar height
+Review articles are excluded. Stacked segments count algorithm applications
+(a publication using three categories adds to three segments), so bar height
 can exceed the number of publications; the line shows publications per year.
 """
 
@@ -63,7 +63,7 @@ def figure_1_temporal_trend(df: pd.DataFrame, output_dir: Path) -> None:
     ax.set_xlim(years[0] - 0.6, years[-1] + 0.6)
     ax.set_ylim(0, bottom.max() * 1.3)
     ax.set_xlabel('Publication year', fontweight='bold')
-    ax.set_ylabel('Number of category uses / publications', fontweight='bold')
+    ax.set_ylabel('Number of algorithm applications / publications', fontweight='bold')
     ax.grid(axis='y', color='#EEEEEE', lw=0.5)
     ax.set_axisbelow(True)
 
