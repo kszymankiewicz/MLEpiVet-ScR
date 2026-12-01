@@ -21,7 +21,7 @@ from src.plot_style import (
 )
 
 LAST_YEAR = 2026
-PARTIAL_YEAR_NOTE = 'Search completed\nMay–June 2026'
+PARTIAL_YEAR_NOTE = 'Search completed\nJune 2026'
 
 
 def figure_1_temporal_trend(df: pd.DataFrame, output_dir: Path) -> None:

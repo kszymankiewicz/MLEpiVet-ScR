@@ -13,7 +13,7 @@ extracted data and produce the figures and supplementary table of the review.
 It covers machine-learning studies on WOAH-listed viral diseases of animals.
 
 **Included publications:** 109 (100 primary studies, 9 reviews)
-**Sources:** PubMed, Scopus, Web of Science (May-June 2026)
+**Sources:** PubMed, Scopus, Web of Science (June 2026)
 **Target journal:** Transboundary and Emerging Diseases (Wiley)
 
 ## Installation
